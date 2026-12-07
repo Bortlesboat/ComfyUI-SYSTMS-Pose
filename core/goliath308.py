@@ -306,8 +306,8 @@ def _select_person(people: list[dict], person_index: int = 0) -> dict | None:
 def parse_pose_keypoints(pose_keypoints: Any, person_index: int = 0) -> tuple[np.ndarray, np.ndarray, int, int, str]:
     """Parse ComfyUI POSE_KEYPOINT (list of frame dicts or single frame dict) into:
       (kps [T, 308, 2] float32, scores [T, 308] float32, canvas_w, canvas_h, fmt)
-    Supports native Sapiens2 raw_308 directly, and maps OpenPose-18+face70 cleanly into Goliath-308
-    head anchors so driving videos from DWPose/SDPose/OpenPose also work in Attach Head Motion."""
+    Supports native Sapiens2 raw_308 and maps OpenPose COCO_18 or BODY_25
+    (with optional face landmarks) into Goliath-308 head anchors for Attach Head Motion."""
     if pose_keypoints is None:
         raise ValueError("pose_keypoints is None")
     if isinstance(pose_keypoints, dict):
@@ -376,8 +376,12 @@ def parse_pose_keypoints(pose_keypoints: Any, person_index: int = 0) -> tuple[np
             else:
                 arr[:, 0] *= sx
                 arr[:, 1] *= sy
-            # OP18 -> Goliath body indices: nose=0, neck=69, r_sh=6, l_sh=5, r_eye=2, l_eye=1, r_ear=4, l_ear=3
-            op_map = [(0, 0), (1, 69), (2, 6), (5, 5), (14, 2), (15, 1), (16, 4), (17, 3)]
+            # BODY_25 inserts MidHip before the eyes and ears in the COCO_18 ordering.
+            right_eye = 15 if arr.shape[0] == 25 else 14
+            op_map = [
+                (0, 0), (1, 69), (2, 6), (5, 5),  # nose, neck, shoulders
+                (right_eye, 2), (right_eye + 1, 1), (right_eye + 2, 4), (right_eye + 3, 3),
+            ]
             for op_i, g_i in op_map:
                 if op_i < arr.shape[0]:
                     kps[t, g_i] = arr[op_i, :2]

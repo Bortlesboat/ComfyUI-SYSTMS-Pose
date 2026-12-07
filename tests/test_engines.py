@@ -190,6 +190,22 @@ class TestGoliath308(unittest.TestCase):
         self.assertEqual((cw, ch, fmt), (640, 480, "openpose"))
         self.assertAlmostEqual(float(kp_p[0, 1, 0]), 360.0)
 
+    def test_openpose_body25_head_landmarks(self):
+        body = np.zeros((25, 3), dtype=np.float32)
+        body[14] = [340, 460, 0.95]  # left ankle
+        body[15:19] = [
+            [280, 200, 0.9], [360, 200, 0.8],  # right and left eyes
+            [240, 210, 0.7], [400, 210, 0.6],  # right and left ears
+        ]
+        frame = {
+            "canvas_width": 640, "canvas_height": 480,
+            "people": [{"pose_keypoints_2d": body.flatten().tolist()}],
+        }
+        kps, scores, _, _, _ = G.parse_pose_keypoints(frame)
+        head = [2, 1, 4, 3]
+        np.testing.assert_array_equal(kps[0, head], body[15:19, :2])
+        np.testing.assert_array_equal(scores[0, head], body[15:19, 2])
+
 
 class TestFaceMorph(unittest.TestCase):
     def test_eases_and_frame0_anchor(self):
