@@ -1,0 +1,568 @@
+{
+  "last_node_id": 11,
+  "last_link_id": 10,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "MarkdownNote",
+      "pos": [
+        40,
+        -200
+      ],
+      "size": [
+        740,
+        175
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "properties": {
+        "Node name for S&R": "MarkdownNote"
+      },
+      "widgets_values": [
+        "## 03 \u00b7 Face Motion FX Templates (Pose Video Only)\n\nPick any of the 12 built-in coordinated facial choreography templates on `Face Motion FX`:\n`eyebrow_wave_wink`, `mouth_wave`, `rodent_chew_circle`, `strong_wink`, `soundwave_ripple`, `bass_shockwave`, `audio_eq_face`, `vocal_vibrato_trill`, `crossed_eyes_goofy`, `wall_eyed_derp`, `rubber_vortex`, `inhale_squash_pop`.\n\nSet `bpm > 0` to tempo-lock any loop, or wire `Music Band Drivers` into `amplitude` or `phase_driver` (`playback = driver_phase`). Copy or concatenate the `prompt_hint` output into your video model prompt."
+      ],
+      "title": "Overview",
+      "color": "#2b303b",
+      "bgcolor": "#1d2129"
+    },
+    {
+      "id": 2,
+      "type": "Sapiens2Loader",
+      "pos": [
+        40,
+        20
+      ],
+      "size": [
+        300,
+        62
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "sapiens2_model",
+          "type": "SAPIENS2_MODEL",
+          "links": [
+            3
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "Sapiens2Loader"
+      },
+      "widgets_values": [
+        "sapiens2_1b_pose.safetensors"
+      ]
+    },
+    {
+      "id": 3,
+      "type": "LoadImage",
+      "pos": [
+        40,
+        120
+      ],
+      "size": [
+        270,
+        310
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            4,
+            8
+          ],
+          "slot_index": 0
+        },
+        {
+          "name": "MASK",
+          "type": "MASK",
+          "links": [],
+          "slot_index": 1
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "LoadImage"
+      },
+      "widgets_values": [
+        "target_portrait.png",
+        "image"
+      ],
+      "title": "Target Portrait"
+    },
+    {
+      "id": 4,
+      "type": "SystmsPoseFaceBank",
+      "pos": [
+        380,
+        80
+      ],
+      "size": [
+        340,
+        220
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "sapiens2_model",
+          "type": "SAPIENS2_MODEL",
+          "link": 3
+        },
+        {
+          "name": "target_image",
+          "type": "IMAGE",
+          "link": 4
+        }
+      ],
+      "outputs": [
+        {
+          "name": "pose_bank",
+          "type": "SYSTMS_POSE_BANK",
+          "links": [],
+          "slot_index": 0
+        },
+        {
+          "name": "target_pose",
+          "type": "POSE_KEYPOINT",
+          "links": [
+            5
+          ],
+          "slot_index": 1
+        },
+        {
+          "name": "info",
+          "type": "STRING",
+          "links": [],
+          "slot_index": 2
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "SystmsPoseFaceBank"
+      },
+      "widgets_values": [
+        "auto_pad_tight",
+        "derive_from_iris",
+        0.3
+      ]
+    },
+    {
+      "id": 5,
+      "type": "SystmsPoseFaceFX",
+      "pos": [
+        780,
+        40
+      ],
+      "size": [
+        340,
+        440
+      ],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "base_pose",
+          "type": "POSE_KEYPOINT",
+          "link": 5
+        },
+        {
+          "name": "phase_driver",
+          "type": "FLOAT",
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "name": "keypoints",
+          "type": "POSE_KEYPOINT",
+          "links": [
+            6
+          ],
+          "slot_index": 0
+        },
+        {
+          "name": "phase_out",
+          "type": "FLOAT",
+          "links": [],
+          "slot_index": 1
+        },
+        {
+          "name": "prompt_hint",
+          "type": "STRING",
+          "links": [
+            7
+          ],
+          "slot_index": 2
+        },
+        {
+          "name": "info",
+          "type": "STRING",
+          "links": [],
+          "slot_index": 3
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "SystmsPoseFaceFX"
+      },
+      "widgets_values": [
+        "eyebrow_wave_wink",
+        81,
+        "left_to_right",
+        "ping_pong",
+        24.0,
+        0.0,
+        2.0,
+        16.0,
+        1.0,
+        1.0,
+        0.0,
+        1.0,
+        true,
+        1.0,
+        0
+      ]
+    },
+    {
+      "id": 6,
+      "type": "PreviewAny",
+      "pos": [
+        1180,
+        380
+      ],
+      "size": [
+        340,
+        130
+      ],
+      "flags": {},
+      "order": 5,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "source",
+          "type": "*",
+          "link": 7
+        }
+      ],
+      "outputs": [
+        {
+          "name": "STRING",
+          "type": "STRING",
+          "links": [],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "PreviewAny"
+      },
+      "widgets_values": [],
+      "title": "Prompt Hint (append to video prompt)"
+    },
+    {
+      "id": 7,
+      "type": "SystmsPoseDrawSapiens2",
+      "pos": [
+        1180,
+        80
+      ],
+      "size": [
+        310,
+        230
+      ],
+      "flags": {},
+      "order": 6,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "keypoints",
+          "type": "POSE_KEYPOINT",
+          "link": 6
+        },
+        {
+          "name": "preview_bg",
+          "type": "IMAGE",
+          "link": 8
+        }
+      ],
+      "outputs": [
+        {
+          "name": "pose_image",
+          "type": "IMAGE",
+          "links": [
+            9
+          ],
+          "slot_index": 0
+        },
+        {
+          "name": "preview_overlay",
+          "type": "IMAGE",
+          "links": [
+            10
+          ],
+          "slot_index": 1
+        },
+        {
+          "name": "info",
+          "type": "STRING",
+          "links": [],
+          "slot_index": 2
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "SystmsPoseDrawSapiens2"
+      },
+      "widgets_values": [
+        "face_only",
+        2.5,
+        true,
+        0.25,
+        "derive_from_iris",
+        0.45
+      ]
+    },
+    {
+      "id": 8,
+      "type": "CreateVideo",
+      "pos": [
+        1560,
+        40
+      ],
+      "size": [
+        260,
+        100
+      ],
+      "flags": {},
+      "order": 7,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 9
+        }
+      ],
+      "outputs": [
+        {
+          "name": "VIDEO",
+          "type": "VIDEO",
+          "links": [
+            1
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "CreateVideo"
+      },
+      "widgets_values": [
+        16.0
+      ]
+    },
+    {
+      "id": 9,
+      "type": "SaveVideo",
+      "pos": [
+        1870,
+        40
+      ],
+      "size": [
+        280,
+        140
+      ],
+      "flags": {},
+      "order": 8,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "video",
+          "type": "VIDEO",
+          "link": 1
+        }
+      ],
+      "outputs": [],
+      "properties": {
+        "Node name for S&R": "SaveVideo"
+      },
+      "widgets_values": [
+        "SYSTMS_POSE/face_fx_dots",
+        "auto",
+        "auto"
+      ]
+    },
+    {
+      "id": 10,
+      "type": "CreateVideo",
+      "pos": [
+        1560,
+        220
+      ],
+      "size": [
+        260,
+        100
+      ],
+      "flags": {},
+      "order": 9,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 10
+        }
+      ],
+      "outputs": [
+        {
+          "name": "VIDEO",
+          "type": "VIDEO",
+          "links": [
+            2
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "CreateVideo"
+      },
+      "widgets_values": [
+        16.0
+      ]
+    },
+    {
+      "id": 11,
+      "type": "SaveVideo",
+      "pos": [
+        1870,
+        220
+      ],
+      "size": [
+        280,
+        140
+      ],
+      "flags": {},
+      "order": 10,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "video",
+          "type": "VIDEO",
+          "link": 2
+        }
+      ],
+      "outputs": [],
+      "properties": {
+        "Node name for S&R": "SaveVideo"
+      },
+      "widgets_values": [
+        "SYSTMS_POSE/face_fx_overlay",
+        "auto",
+        "auto"
+      ]
+    }
+  ],
+  "links": [
+    [
+      1,
+      8,
+      0,
+      9,
+      0,
+      "VIDEO"
+    ],
+    [
+      2,
+      10,
+      0,
+      11,
+      0,
+      "VIDEO"
+    ],
+    [
+      3,
+      2,
+      0,
+      4,
+      0,
+      "SAPIENS2_MODEL"
+    ],
+    [
+      4,
+      3,
+      0,
+      4,
+      1,
+      "IMAGE"
+    ],
+    [
+      5,
+      4,
+      1,
+      5,
+      0,
+      "POSE_KEYPOINT"
+    ],
+    [
+      6,
+      5,
+      0,
+      7,
+      0,
+      "POSE_KEYPOINT"
+    ],
+    [
+      7,
+      5,
+      2,
+      6,
+      0,
+      "STRING"
+    ],
+    [
+      8,
+      3,
+      0,
+      7,
+      1,
+      "IMAGE"
+    ],
+    [
+      9,
+      7,
+      0,
+      8,
+      0,
+      "IMAGE"
+    ],
+    [
+      10,
+      7,
+      1,
+      10,
+      0,
+      "IMAGE"
+    ]
+  ],
+  "groups": [],
+  "config": {},
+  "extra": {
+    "ds": {
+      "scale": 0.75,
+      "offset": [
+        80,
+        60
+      ]
+    }
+  },
+  "version": 0.4
+}

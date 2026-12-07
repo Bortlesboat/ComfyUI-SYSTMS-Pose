@@ -1,0 +1,1390 @@
+{
+  "last_node_id": 25,
+  "last_link_id": 31,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "MarkdownNote",
+      "pos": [
+        40,
+        -290
+      ],
+      "size": [
+        1160,
+        260
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "properties": {
+        "Node name for S&R": "MarkdownNote"
+      },
+      "widgets_values": [
+        "## 06 \u00b7 SYSTMS-POSE -> MiniMax H3 Fun ControlNet-Union (Native ComfyUI \u00b7 Consumer GPU)\n\nUses ComfyUI's native MiniMax H3 Ref2V + `MiniMaxH3FunControlNetApply` with the **INT8 pruned weights + 4-step Turbo LoRA** at `576x768`, `73` frames (~3s @ 24 fps) to stay responsive on consumer GPUs.\n\n### Models ([Comfy-Org/MiniMax-H3](https://huggingface.co/Comfy-Org/MiniMax-H3) & [alibaba-pai/MiniMax-H3-Fun-Controlnet-Union](https://huggingface.co/alibaba-pai/MiniMax-H3-Fun-Controlnet-Union))\n- **Diffusion Model (`models/diffusion_models/`):** `minimax_h3_ref2va_pruned_int8_convrot.safetensors`\n- **ControlNet Patch (`models/model_patches/`):** `minimax_h3_fun_controlnet_union_pruned_int8_convrot.safetensors`\n- **Turbo LoRA (`models/loras/`):** `minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors` (bypass LoRA and set `BasicScheduler` steps to `20` for full non-turbo quality)\n- **Text Encoder (`models/text_encoders/`):** `qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors`\n- **VAEs (`models/vae/`):** `minimax_h3_video_vae_int8_convrot.safetensors` and `minimax_h3_audio_vae_fp32.safetensors`\n- **Frame grid:** MiniMax H3 snaps to `17n + 5` frames at 24 fps (39, 56, 73, 90, 107, 124) and resolution divisible by 32."
+      ],
+      "title": "MiniMax H3 Fun ControlNet Setup & VRAM Guide",
+      "color": "#2b303b",
+      "bgcolor": "#1d2129"
+    },
+    {
+      "id": 2,
+      "type": "Sapiens2Loader",
+      "pos": [
+        40,
+        20
+      ],
+      "size": [
+        300,
+        62
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "sapiens2_model",
+          "type": "SAPIENS2_MODEL",
+          "links": [
+            2
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "Sapiens2Loader"
+      },
+      "widgets_values": [
+        "sapiens2_1b_pose.safetensors"
+      ]
+    },
+    {
+      "id": 3,
+      "type": "LoadImage",
+      "pos": [
+        40,
+        120
+      ],
+      "size": [
+        270,
+        310
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            3,
+            6,
+            7
+          ],
+          "slot_index": 0
+        },
+        {
+          "name": "MASK",
+          "type": "MASK",
+          "links": [],
+          "slot_index": 1
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "LoadImage"
+      },
+      "widgets_values": [
+        "target_portrait.png",
+        "image"
+      ],
+      "title": "Target Portrait"
+    },
+    {
+      "id": 4,
+      "type": "SystmsPoseFaceBank",
+      "pos": [
+        380,
+        60
+      ],
+      "size": [
+        340,
+        220
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "sapiens2_model",
+          "type": "SAPIENS2_MODEL",
+          "link": 2
+        },
+        {
+          "name": "target_image",
+          "type": "IMAGE",
+          "link": 3
+        }
+      ],
+      "outputs": [
+        {
+          "name": "pose_bank",
+          "type": "SYSTMS_POSE_BANK",
+          "links": [],
+          "slot_index": 0
+        },
+        {
+          "name": "target_pose",
+          "type": "POSE_KEYPOINT",
+          "links": [
+            4
+          ],
+          "slot_index": 1
+        },
+        {
+          "name": "info",
+          "type": "STRING",
+          "links": [],
+          "slot_index": 2
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "SystmsPoseFaceBank"
+      },
+      "widgets_values": [
+        "auto_pad_tight",
+        "derive_from_iris",
+        0.3
+      ]
+    },
+    {
+      "id": 5,
+      "type": "SystmsPoseFaceFX",
+      "pos": [
+        770,
+        20
+      ],
+      "size": [
+        340,
+        440
+      ],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "base_pose",
+          "type": "POSE_KEYPOINT",
+          "link": 4
+        },
+        {
+          "name": "phase_driver",
+          "type": "FLOAT",
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "name": "keypoints",
+          "type": "POSE_KEYPOINT",
+          "links": [
+            5
+          ],
+          "slot_index": 0
+        },
+        {
+          "name": "phase_out",
+          "type": "FLOAT",
+          "links": [],
+          "slot_index": 1
+        },
+        {
+          "name": "prompt_hint",
+          "type": "STRING",
+          "links": [],
+          "slot_index": 2
+        },
+        {
+          "name": "info",
+          "type": "STRING",
+          "links": [],
+          "slot_index": 3
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "SystmsPoseFaceFX"
+      },
+      "widgets_values": [
+        "strong_wink",
+        73,
+        "left_to_right",
+        "ping_pong",
+        24.0,
+        0.0,
+        2.0,
+        24.0,
+        1.0,
+        1.0,
+        0.0,
+        1.0,
+        true,
+        1.0,
+        0
+      ]
+    },
+    {
+      "id": 6,
+      "type": "SystmsPoseDrawSapiens2",
+      "pos": [
+        1160,
+        60
+      ],
+      "size": [
+        310,
+        230
+      ],
+      "flags": {},
+      "order": 5,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "keypoints",
+          "type": "POSE_KEYPOINT",
+          "link": 5
+        },
+        {
+          "name": "preview_bg",
+          "type": "IMAGE",
+          "link": 6
+        }
+      ],
+      "outputs": [
+        {
+          "name": "pose_image",
+          "type": "IMAGE",
+          "links": [
+            8
+          ],
+          "slot_index": 0
+        },
+        {
+          "name": "preview_overlay",
+          "type": "IMAGE",
+          "links": [],
+          "slot_index": 1
+        },
+        {
+          "name": "info",
+          "type": "STRING",
+          "links": [],
+          "slot_index": 2
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "SystmsPoseDrawSapiens2"
+      },
+      "widgets_values": [
+        "face_only",
+        2.5,
+        true,
+        0.25,
+        "derive_from_iris",
+        0.45
+      ]
+    },
+    {
+      "id": 7,
+      "type": "ImageScale",
+      "pos": [
+        1520,
+        40
+      ],
+      "size": [
+        260,
+        130
+      ],
+      "flags": {},
+      "order": 6,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "image",
+          "type": "IMAGE",
+          "link": 7
+        }
+      ],
+      "outputs": [
+        {
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            17
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "ImageScale"
+      },
+      "widgets_values": [
+        "lanczos",
+        576,
+        768,
+        "center"
+      ],
+      "title": "Resize Portrait (576x768)"
+    },
+    {
+      "id": 8,
+      "type": "ImageScale",
+      "pos": [
+        1520,
+        210
+      ],
+      "size": [
+        260,
+        130
+      ],
+      "flags": {},
+      "order": 7,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "image",
+          "type": "IMAGE",
+          "link": 8
+        }
+      ],
+      "outputs": [
+        {
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            13
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "ImageScale"
+      },
+      "widgets_values": [
+        "lanczos",
+        576,
+        768,
+        "center"
+      ],
+      "title": "Resize Pose Dots (576x768)"
+    },
+    {
+      "id": 9,
+      "type": "UNETLoader",
+      "pos": [
+        1520,
+        400
+      ],
+      "size": [
+        410,
+        82
+      ],
+      "flags": {},
+      "order": 8,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "MODEL",
+          "type": "MODEL",
+          "links": [
+            9
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "UNETLoader"
+      },
+      "widgets_values": [
+        "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+        "default"
+      ],
+      "title": "MiniMax H3 Ref2V (INT8)"
+    },
+    {
+      "id": 10,
+      "type": "LoraLoaderModelOnly",
+      "pos": [
+        1980,
+        400
+      ],
+      "size": [
+        380,
+        82
+      ],
+      "flags": {},
+      "order": 9,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "model",
+          "type": "MODEL",
+          "link": 9
+        }
+      ],
+      "outputs": [
+        {
+          "name": "MODEL",
+          "type": "MODEL",
+          "links": [
+            10
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "LoraLoaderModelOnly"
+      },
+      "widgets_values": [
+        "minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors",
+        1.0
+      ],
+      "title": "MiniMax H3 4-Step Turbo LoRA"
+    },
+    {
+      "id": 11,
+      "type": "ModelPatchLoader",
+      "pos": [
+        1980,
+        520
+      ],
+      "size": [
+        380,
+        58
+      ],
+      "flags": {},
+      "order": 10,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "MODEL_PATCH",
+          "type": "MODEL_PATCH",
+          "links": [
+            11
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "ModelPatchLoader"
+      },
+      "widgets_values": [
+        "minimax_h3_fun_controlnet_union_pruned_int8_convrot.safetensors"
+      ],
+      "title": "MiniMax H3 Fun ControlNet-Union"
+    },
+    {
+      "id": 12,
+      "type": "CLIPLoader",
+      "pos": [
+        1520,
+        520
+      ],
+      "size": [
+        410,
+        106
+      ],
+      "flags": {},
+      "order": 11,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "CLIP",
+          "type": "CLIP",
+          "links": [
+            14
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "CLIPLoader"
+      },
+      "widgets_values": [
+        "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+        "minimax",
+        "default"
+      ]
+    },
+    {
+      "id": 13,
+      "type": "VAELoader",
+      "pos": [
+        1520,
+        660
+      ],
+      "size": [
+        410,
+        58
+      ],
+      "flags": {},
+      "order": 12,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "VAE",
+          "type": "VAE",
+          "links": [
+            12,
+            15,
+            27
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "VAELoader"
+      },
+      "widgets_values": [
+        "minimax_h3_video_vae_int8_convrot.safetensors"
+      ],
+      "title": "MiniMax H3 Video VAE"
+    },
+    {
+      "id": 14,
+      "type": "VAELoader",
+      "pos": [
+        1520,
+        750
+      ],
+      "size": [
+        410,
+        58
+      ],
+      "flags": {},
+      "order": 13,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "VAE",
+          "type": "VAE",
+          "links": [
+            16,
+            29
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "VAELoader"
+      },
+      "widgets_values": [
+        "minimax_h3_audio_vae_fp32.safetensors"
+      ],
+      "title": "MiniMax H3 Audio VAE"
+    },
+    {
+      "id": 15,
+      "type": "MiniMaxH3ReferenceToVideo",
+      "pos": [
+        2420,
+        40
+      ],
+      "size": [
+        360,
+        290
+      ],
+      "flags": {},
+      "order": 14,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "clip",
+          "type": "CLIP",
+          "link": 14
+        },
+        {
+          "name": "vae",
+          "type": "VAE",
+          "link": 15
+        },
+        {
+          "name": "audio_vae",
+          "type": "VAE",
+          "link": 16
+        },
+        {
+          "name": "ref_images.ref_image_0",
+          "type": "IMAGE",
+          "link": 17
+        }
+      ],
+      "outputs": [
+        {
+          "name": "positive",
+          "type": "CONDITIONING",
+          "links": [
+            19
+          ],
+          "slot_index": 0
+        },
+        {
+          "name": "LATENT",
+          "type": "LATENT",
+          "links": [
+            25
+          ],
+          "slot_index": 1
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "MiniMaxH3ReferenceToVideo"
+      },
+      "widgets_values": [
+        "Close-up studio portrait of the subject performing an emphatic exaggerated wink with raised bunched cheekbone, crow's-feet wrinkles, pulled-up mouth corner, locked camera, crisp skin texture.",
+        576,
+        768,
+        73,
+        "match"
+      ]
+    },
+    {
+      "id": 16,
+      "type": "MiniMaxH3FunControlNetApply",
+      "pos": [
+        2420,
+        380
+      ],
+      "size": [
+        360,
+        210
+      ],
+      "flags": {},
+      "order": 15,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "model",
+          "type": "MODEL",
+          "link": 10
+        },
+        {
+          "name": "model_patch",
+          "type": "MODEL_PATCH",
+          "link": 11
+        },
+        {
+          "name": "vae",
+          "type": "VAE",
+          "link": 12
+        },
+        {
+          "name": "control_video",
+          "type": "IMAGE",
+          "link": 13
+        },
+        {
+          "name": "mask",
+          "type": "MASK",
+          "link": null
+        },
+        {
+          "name": "source_video",
+          "type": "IMAGE",
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "name": "MODEL",
+          "type": "MODEL",
+          "links": [
+            18,
+            20
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "MiniMaxH3FunControlNetApply"
+      },
+      "widgets_values": [
+        1.0,
+        0.0,
+        1.0
+      ]
+    },
+    {
+      "id": 17,
+      "type": "BasicGuider",
+      "pos": [
+        2840,
+        160
+      ],
+      "size": [
+        220,
+        66
+      ],
+      "flags": {},
+      "order": 16,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "model",
+          "type": "MODEL",
+          "link": 18
+        },
+        {
+          "name": "conditioning",
+          "type": "CONDITIONING",
+          "link": 19
+        }
+      ],
+      "outputs": [
+        {
+          "name": "GUIDER",
+          "type": "GUIDER",
+          "links": [
+            22
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "BasicGuider"
+      },
+      "widgets_values": []
+    },
+    {
+      "id": 18,
+      "type": "BasicScheduler",
+      "pos": [
+        2840,
+        260
+      ],
+      "size": [
+        220,
+        106
+      ],
+      "flags": {},
+      "order": 17,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "model",
+          "type": "MODEL",
+          "link": 20
+        }
+      ],
+      "outputs": [
+        {
+          "name": "SIGMAS",
+          "type": "SIGMAS",
+          "links": [
+            24
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "BasicScheduler"
+      },
+      "widgets_values": [
+        "simple",
+        4,
+        1.0
+      ]
+    },
+    {
+      "id": 19,
+      "type": "KSamplerSelect",
+      "pos": [
+        2840,
+        400
+      ],
+      "size": [
+        220,
+        58
+      ],
+      "flags": {},
+      "order": 18,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "SAMPLER",
+          "type": "SAMPLER",
+          "links": [
+            23
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "KSamplerSelect"
+      },
+      "widgets_values": [
+        "res_multistep"
+      ]
+    },
+    {
+      "id": 20,
+      "type": "RandomNoise",
+      "pos": [
+        2840,
+        490
+      ],
+      "size": [
+        220,
+        82
+      ],
+      "flags": {},
+      "order": 19,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "NOISE",
+          "type": "NOISE",
+          "links": [
+            21
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "RandomNoise"
+      },
+      "widgets_values": [
+        42,
+        "fixed"
+      ]
+    },
+    {
+      "id": 21,
+      "type": "SamplerCustomAdvanced",
+      "pos": [
+        3120,
+        120
+      ],
+      "size": [
+        260,
+        140
+      ],
+      "flags": {},
+      "order": 20,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "noise",
+          "type": "NOISE",
+          "link": 21
+        },
+        {
+          "name": "guider",
+          "type": "GUIDER",
+          "link": 22
+        },
+        {
+          "name": "sampler",
+          "type": "SAMPLER",
+          "link": 23
+        },
+        {
+          "name": "sigmas",
+          "type": "SIGMAS",
+          "link": 24
+        },
+        {
+          "name": "latent_image",
+          "type": "LATENT",
+          "link": 25
+        }
+      ],
+      "outputs": [
+        {
+          "name": "output",
+          "type": "LATENT",
+          "links": [
+            26,
+            28
+          ],
+          "slot_index": 0
+        },
+        {
+          "name": "denoised_output",
+          "type": "LATENT",
+          "links": [],
+          "slot_index": 1
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "SamplerCustomAdvanced"
+      },
+      "widgets_values": []
+    },
+    {
+      "id": 22,
+      "type": "VAEDecode",
+      "pos": [
+        3440,
+        100
+      ],
+      "size": [
+        210,
+        58
+      ],
+      "flags": {},
+      "order": 21,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "samples",
+          "type": "LATENT",
+          "link": 26
+        },
+        {
+          "name": "vae",
+          "type": "VAE",
+          "link": 27
+        }
+      ],
+      "outputs": [
+        {
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            30
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "VAEDecode"
+      },
+      "widgets_values": []
+    },
+    {
+      "id": 23,
+      "type": "VAEDecodeAudio",
+      "pos": [
+        3440,
+        200
+      ],
+      "size": [
+        210,
+        58
+      ],
+      "flags": {},
+      "order": 22,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "samples",
+          "type": "LATENT",
+          "link": 28
+        },
+        {
+          "name": "vae",
+          "type": "VAE",
+          "link": 29
+        }
+      ],
+      "outputs": [
+        {
+          "name": "AUDIO",
+          "type": "AUDIO",
+          "links": [
+            31
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "VAEDecodeAudio"
+      },
+      "widgets_values": []
+    },
+    {
+      "id": 24,
+      "type": "CreateVideo",
+      "pos": [
+        3700,
+        110
+      ],
+      "size": [
+        260,
+        100
+      ],
+      "flags": {},
+      "order": 23,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 30
+        },
+        {
+          "name": "audio",
+          "type": "AUDIO",
+          "link": 31
+        }
+      ],
+      "outputs": [
+        {
+          "name": "VIDEO",
+          "type": "VIDEO",
+          "links": [
+            1
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "CreateVideo"
+      },
+      "widgets_values": [
+        24.0
+      ]
+    },
+    {
+      "id": 25,
+      "type": "SaveVideo",
+      "pos": [
+        4010,
+        110
+      ],
+      "size": [
+        280,
+        140
+      ],
+      "flags": {},
+      "order": 24,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "video",
+          "type": "VIDEO",
+          "link": 1
+        }
+      ],
+      "outputs": [],
+      "properties": {
+        "Node name for S&R": "SaveVideo"
+      },
+      "widgets_values": [
+        "SYSTMS_POSE/minimax_h3_pose",
+        "auto",
+        "auto"
+      ]
+    }
+  ],
+  "links": [
+    [
+      1,
+      24,
+      0,
+      25,
+      0,
+      "VIDEO"
+    ],
+    [
+      2,
+      2,
+      0,
+      4,
+      0,
+      "SAPIENS2_MODEL"
+    ],
+    [
+      3,
+      3,
+      0,
+      4,
+      1,
+      "IMAGE"
+    ],
+    [
+      4,
+      4,
+      1,
+      5,
+      0,
+      "POSE_KEYPOINT"
+    ],
+    [
+      5,
+      5,
+      0,
+      6,
+      0,
+      "POSE_KEYPOINT"
+    ],
+    [
+      6,
+      3,
+      0,
+      6,
+      1,
+      "IMAGE"
+    ],
+    [
+      7,
+      3,
+      0,
+      7,
+      0,
+      "IMAGE"
+    ],
+    [
+      8,
+      6,
+      0,
+      8,
+      0,
+      "IMAGE"
+    ],
+    [
+      9,
+      9,
+      0,
+      10,
+      0,
+      "MODEL"
+    ],
+    [
+      10,
+      10,
+      0,
+      16,
+      0,
+      "MODEL"
+    ],
+    [
+      11,
+      11,
+      0,
+      16,
+      1,
+      "MODEL_PATCH"
+    ],
+    [
+      12,
+      13,
+      0,
+      16,
+      2,
+      "VAE"
+    ],
+    [
+      13,
+      8,
+      0,
+      16,
+      3,
+      "IMAGE"
+    ],
+    [
+      14,
+      12,
+      0,
+      15,
+      0,
+      "CLIP"
+    ],
+    [
+      15,
+      13,
+      0,
+      15,
+      1,
+      "VAE"
+    ],
+    [
+      16,
+      14,
+      0,
+      15,
+      2,
+      "VAE"
+    ],
+    [
+      17,
+      7,
+      0,
+      15,
+      3,
+      "IMAGE"
+    ],
+    [
+      18,
+      16,
+      0,
+      17,
+      0,
+      "MODEL"
+    ],
+    [
+      19,
+      15,
+      0,
+      17,
+      1,
+      "CONDITIONING"
+    ],
+    [
+      20,
+      16,
+      0,
+      18,
+      0,
+      "MODEL"
+    ],
+    [
+      21,
+      20,
+      0,
+      21,
+      0,
+      "NOISE"
+    ],
+    [
+      22,
+      17,
+      0,
+      21,
+      1,
+      "GUIDER"
+    ],
+    [
+      23,
+      19,
+      0,
+      21,
+      2,
+      "SAMPLER"
+    ],
+    [
+      24,
+      18,
+      0,
+      21,
+      3,
+      "SIGMAS"
+    ],
+    [
+      25,
+      15,
+      1,
+      21,
+      4,
+      "LATENT"
+    ],
+    [
+      26,
+      21,
+      0,
+      22,
+      0,
+      "LATENT"
+    ],
+    [
+      27,
+      13,
+      0,
+      22,
+      1,
+      "VAE"
+    ],
+    [
+      28,
+      21,
+      0,
+      23,
+      0,
+      "LATENT"
+    ],
+    [
+      29,
+      14,
+      0,
+      23,
+      1,
+      "VAE"
+    ],
+    [
+      30,
+      22,
+      0,
+      24,
+      0,
+      "IMAGE"
+    ],
+    [
+      31,
+      23,
+      0,
+      24,
+      1,
+      "AUDIO"
+    ]
+  ],
+  "groups": [
+    {
+      "id": 1,
+      "title": "1. SYSTMS-POSE Face Control (73f @ 24fps)",
+      "bounding": [
+        20,
+        -20,
+        1470,
+        520
+      ],
+      "color": "#4a6b53",
+      "font_size": 24,
+      "flags": {}
+    },
+    {
+      "id": 2,
+      "title": "2. MiniMax H3 + Fun ControlNet-Union",
+      "bounding": [
+        1500,
+        -10,
+        1300,
+        860
+      ],
+      "color": "#3f789e",
+      "font_size": 24,
+      "flags": {}
+    },
+    {
+      "id": 3,
+      "title": "3. Sample, Decode & Save",
+      "bounding": [
+        2820,
+        -10,
+        1520,
+        620
+      ],
+      "color": "#6b534a",
+      "font_size": 24,
+      "flags": {}
+    }
+  ],
+  "config": {},
+  "extra": {
+    "ds": {
+      "scale": 0.75,
+      "offset": [
+        80,
+        60
+      ]
+    }
+  },
+  "version": 0.4
+}

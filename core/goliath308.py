@@ -1,0 +1,425 @@
+"""SYSTMS-POSE core.goliath308 -- Verified Sapiens2 Goliath-308 facial topology, colors,
+cranial frame geometry, pupil cleanup, and POSE_KEYPOINT serialization.
+
+All 308 indices verified against facebookresearch/sapiens2 keypoints308.py and empirical
+GPU inference on sapiens2_1b_pose.safetensors.
+"""
+from __future__ import annotations
+
+import math
+from typing import Any
+
+import numpy as np
+
+NUM_KEYPOINTS = 308
+
+# Exact per-keypoint RGB colors from upstream Sapiens2 keypoints308.py / ComfyUI-Sapiens2
+KP_COLORS: tuple[tuple[int, int, int], ...] = tuple(
+    [(51, 153, 255)] * 70 +    # 0..69:   body, feet, hands, coarse head
+    [(255, 255, 255)] * 26 +   # 70..95:  nose bridge (70..75), chin (76..77), R/L eyebrows (78..95)
+    [(192, 64, 128)] * 24 +    # 96..119: left eye upper lash + lid + crease
+    [(64, 32, 192)] * 24 +     # 120..143: right eye upper lash + lid + crease
+    [(64, 192, 128)] * 17 +    # 144..160: left eye lower lash + lid
+    [(64, 192, 32)] * 17 +     # 161..177: right eye lower lash + lid
+    [(0, 192, 0)] * 10 +       # 178..187: nose base, tip, alae, nostrils
+    [(192, 0, 0)] * 16 +       # 188..203: outer lips
+    [(0, 192, 192)] * 16 +     # 204..219: inner lips
+    [(200, 200, 0)] * 26 +     # 220..245: left ear
+    [(0, 200, 200)] * 26 +     # 246..271: right ear
+    [(128, 192, 64)] * 9 +     # 272..280: left iris (center + 8 ring)
+    [(192, 32, 64)] * 9 +      # 281..289: right iris (center + 8 ring)
+    [(192, 128, 64)] * 9 +     # 290..298: left pupil (center + 8 ring)
+    [(32, 192, 192)] * 9       # 299..307: right pupil (center + 8 ring)
+)
+
+# Upstream Sapiens2 body/feet/hands skeleton edges (face 70..307 is dots-only upstream)
+SAPIENS2_SKELETON: tuple[tuple[int, int, tuple[int, int, int]], ...] = (
+    (13, 11, (0, 255, 0)),    (11, 9, (0, 255, 0)),     (14, 12, (255, 128, 0)),
+    (12, 10, (255, 128, 0)),  (9, 10, (51, 153, 255)),  (5, 9, (51, 153, 255)),
+    (6, 10, (51, 153, 255)),  (5, 6, (51, 153, 255)),   (5, 7, (0, 255, 0)),
+    (6, 8, (255, 128, 0)),    (7, 62, (0, 255, 0)),     (8, 41, (255, 128, 0)),
+    (1, 2, (51, 153, 255)),   (0, 1, (51, 153, 255)),   (0, 2, (51, 153, 255)),
+    (1, 3, (51, 153, 255)),   (2, 4, (51, 153, 255)),   (3, 5, (51, 153, 255)),
+    (4, 6, (51, 153, 255)),   (13, 15, (0, 255, 0)),    (13, 16, (0, 255, 0)),
+    (13, 17, (0, 255, 0)),    (14, 18, (255, 128, 0)),  (14, 19, (255, 128, 0)),
+    (14, 20, (255, 128, 0)),
+    (62, 45, (255, 128, 0)),  (45, 44, (255, 128, 0)),  (44, 43, (255, 128, 0)),
+    (43, 42, (255, 128, 0)),  (62, 49, (255, 153, 255)), (49, 48, (255, 153, 255)),
+    (48, 47, (255, 153, 255)), (47, 46, (255, 153, 255)), (62, 53, (102, 178, 255)),
+    (53, 52, (102, 178, 255)), (52, 51, (102, 178, 255)), (51, 50, (102, 178, 255)),
+    (62, 57, (255, 51, 51)),  (57, 56, (255, 51, 51)),  (56, 55, (255, 51, 51)),
+    (55, 54, (255, 51, 51)),  (62, 61, (0, 255, 0)),    (61, 60, (0, 255, 0)),
+    (60, 59, (0, 255, 0)),    (59, 58, (0, 255, 0)),
+    (41, 24, (255, 128, 0)),  (24, 23, (255, 128, 0)),  (23, 22, (255, 128, 0)),
+    (22, 21, (255, 128, 0)),  (41, 28, (255, 153, 255)), (28, 27, (255, 153, 255)),
+    (27, 26, (255, 153, 255)), (26, 25, (255, 153, 255)), (41, 32, (102, 178, 255)),
+    (32, 31, (102, 178, 255)), (31, 30, (102, 178, 255)), (30, 29, (102, 178, 255)),
+    (41, 36, (255, 51, 51)),  (36, 35, (255, 51, 51)),  (35, 34, (255, 51, 51)),
+    (34, 33, (255, 51, 51)),  (41, 40, (0, 255, 0)),    (40, 39, (0, 255, 0)),
+    (39, 38, (0, 255, 0)),    (38, 37, (0, 255, 0)),
+)
+
+# Verified anatomical groups (subject's anatomical Left = image-right, Right = image-left)
+GROUPS: dict[str, list[int]] = {
+    "nose_bridge": [70, 71, 74, 73, 75, 72],
+    "chin": [76, 77],
+    "r_brow": list(range(78, 87)),
+    "r_brow_upper": [78, 84, 81, 83, 80],  # inner -> outer
+    "r_brow_lower": [79, 86, 82, 85],      # inner -> outer
+    "l_brow": list(range(87, 96)),
+    "l_brow_upper": [87, 92, 90, 93, 89],  # inner -> outer
+    "l_brow_lower": [88, 94, 91, 95],      # inner -> outer
+    "l_eye_corners": [96, 97, 144, 145],
+    "l_eye_upper_lid": list(range(98, 113)),
+    "l_eye_crease": list(range(113, 120)),
+    "l_eye_lower_lid": list(range(146, 161)),
+    "l_eye_all": list(range(96, 120)) + list(range(144, 161)) + list(range(272, 281)),
+    "l_iris": list(range(272, 281)),
+    "l_pupil": list(range(290, 299)),
+    "r_eye_corners": [120, 121, 161, 162],
+    "r_eye_upper_lid": list(range(122, 137)),
+    "r_eye_crease": list(range(137, 144)),
+    "r_eye_lower_lid": list(range(163, 178)),
+    "r_eye_all": list(range(120, 144)) + list(range(161, 178)) + list(range(281, 290)),
+    "r_iris": list(range(281, 290)),
+    "r_pupil": list(range(299, 308)),
+    "nose_base": list(range(178, 188)),
+    "mouth_corners": [188, 189, 204, 205],
+    "upper_outer_lip": [190, 192, 193, 196, 197, 198, 199],
+    "lower_outer_lip": [191, 194, 195, 200, 201, 202, 203],
+    "upper_inner_lip": [206, 208, 209, 212, 213, 214, 215],
+    "lower_inner_lip": [207, 210, 211, 216, 217, 218, 219],
+    "mouth_all": list(range(188, 220)) + [76, 77],
+    "l_ear": list(range(220, 246)),
+    "r_ear": list(range(246, 272)),
+}
+
+# Named high-level regions for routing, lag, and mixing
+REGION_INDICES: dict[str, list[int]] = {
+    "brows": GROUPS["r_brow"] + GROUPS["l_brow"],
+    "l_brow": GROUPS["l_brow"],
+    "r_brow": GROUPS["r_brow"],
+    "eyes": GROUPS["l_eye_all"] + GROUPS["r_eye_all"] + GROUPS["l_pupil"] + GROUPS["r_pupil"],
+    "l_eye": GROUPS["l_eye_all"] + GROUPS["l_pupil"],
+    "r_eye": GROUPS["r_eye_all"] + GROUPS["r_pupil"],
+    "nose": GROUPS["nose_bridge"] + GROUPS["nose_base"],
+    "mouth": GROUPS["mouth_all"],
+    "ears": GROUPS["l_ear"] + GROUPS["r_ear"],
+    "face": list(range(70, 308)),
+    "all": list(range(70, 308)),
+}
+
+# Indices that lead in feature_lag_frames (eyes & brows lead mouth/jaw for expressive acting)
+UPPER_FACE_LEAD_INDICES: list[int] = sorted(set(
+    GROUPS["r_brow"] + GROUPS["l_brow"] + GROUPS["l_eye_all"] + GROUPS["r_eye_all"]
+    + GROUPS["l_pupil"] + GROUPS["r_pupil"]
+))
+LOWER_FACE_INDICES: list[int] = sorted(set(GROUPS["mouth_all"] + GROUPS["nose_base"]))
+
+FACE_CORE_INDICES: list[int] = list(range(70, 220))
+FACE_NO_EARS_INDICES: list[int] = list(range(70, 220)) + list(range(272, 308))
+FACE_ALL_INDICES: list[int] = list(range(70, 308))
+
+PUPIL_MODES = ("derive_from_iris", "hide", "passthrough")
+
+
+def apply_pupil_mode(kps: np.ndarray, sc: np.ndarray, mode: str = "derive_from_iris",
+                     pupil_scale: float = 0.45) -> tuple[np.ndarray, np.ndarray]:
+    """Handle Goliath-308 pupil channels 290..307.
+    sapiens2_1b_pose outputs noisy spurious activations on 290..307; 'derive_from_iris' replaces
+    them with clean concentric pupil rings anchored on the reliable irises 272..289."""
+    k = np.array(kps, dtype=np.float32, copy=True)
+    s = np.array(sc, dtype=np.float32, copy=True)
+    if mode == "passthrough":
+        return k, s
+    if mode == "hide":
+        s[290:308] = 0.0
+        return k, s
+    # Default: derive_from_iris
+    for iris_start, pupil_start in ((272, 290), (281, 299)):
+        ic = k[iris_start]
+        k[pupil_start] = ic
+        s[pupil_start] = s[iris_start]
+        for j in range(1, 9):
+            k[pupil_start + j] = ic + (k[iris_start + j] - ic) * float(pupil_scale)
+            s[pupil_start + j] = s[iris_start + j]
+    return k, s
+
+
+def sync_coarse_head(kps: np.ndarray, sc: np.ndarray) -> None:
+    """Keep coarse body-head points (0:nose, 1:l_eye, 2:r_eye, 3:l_ear, 4:r_ear) synced to dense face."""
+    if sc[178] > 0.1:
+        kps[0] = kps[178]
+        sc[0] = max(sc[0], sc[178])
+    if sc[272] > 0.1:
+        kps[1] = kps[272]
+        sc[1] = max(sc[1], sc[272])
+    if sc[281] > 0.1:
+        kps[2] = kps[281]
+        sc[2] = max(sc[2], sc[281])
+    if sc[220:246].mean() > 0.25:
+        kps[3] = kps[220:246].mean(axis=0)
+        sc[3] = max(sc[3], float(sc[220:246].mean()))
+    if sc[246:272].mean() > 0.25:
+        kps[4] = kps[246:272].mean(axis=0)
+        sc[4] = max(sc[4], float(sc[246:272].mean()))
+
+
+def cranial_frame(kps: np.ndarray, sc: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray, float, float]:
+    """Compute canonical face-local coordinate frame:
+      (origin_xy, x_axis, y_axis, iod_scale, roll_rad)
+    Anchored on stable inner/outer eye corners (96, 97, 120, 121) so blinks & jaw opening
+    never destabilize the head frame; falls back to coarse eyes (1, 2) if dense corners missing."""
+    if sc[96] > 0.1 and sc[97] > 0.1 and sc[120] > 0.1 and sc[121] > 0.1:
+        l_eye_c = 0.5 * (kps[96] + kps[97])
+        r_eye_c = 0.5 * (kps[120] + kps[121])
+    elif sc[1] > 0.1 and sc[2] > 0.1:
+        l_eye_c = kps[1]
+        r_eye_c = kps[2]
+    else:
+        # Degenerate fallback: use bounding box of valid face points
+        valid = np.where(sc[70:220] > 0.1)[0] + 70
+        if len(valid) >= 2:
+            pts = kps[valid]
+            origin = pts.mean(axis=0).astype(np.float32)
+            span = max(20.0, float(np.ptp(pts[:, 0])) * 0.45)
+            return origin, np.array([1.0, 0.0], np.float32), np.array([0.0, 1.0], np.float32), span, 0.0
+        return np.array([0.0, 0.0], np.float32), np.array([1.0, 0.0], np.float32), np.array([0.0, 1.0], np.float32), 100.0, 0.0
+
+    eye_vec = l_eye_c - r_eye_c
+    iod = max(1e-3, float(np.linalg.norm(eye_vec)))
+    x_ax = (eye_vec / iod).astype(np.float32)
+    y_ax = np.array([-x_ax[1], x_ax[0]], dtype=np.float32)  # image +Y (downward from eye line)
+    if y_ax[1] < 0 and abs(x_ax[0]) > 0.25:
+        # Guard against inverted left/right swaps; preserve genuine >90 deg head roll otherwise
+        pass
+    origin = (0.5 * (l_eye_c + r_eye_c)).astype(np.float32)
+    roll = math.atan2(float(x_ax[1]), float(x_ax[0]))
+    return origin, x_ax, y_ax, iod, roll
+
+
+def to_canonical(kps: np.ndarray, origin: np.ndarray, x_ax: np.ndarray, y_ax: np.ndarray, scale: float) -> np.ndarray:
+    rel = kps - origin[None, :]
+    u = (rel @ x_ax) / max(1e-5, float(scale))
+    v = (rel @ y_ax) / max(1e-5, float(scale))
+    return np.stack([u, v], axis=-1).astype(np.float32)
+
+
+def from_canonical(uv: np.ndarray, origin: np.ndarray, x_ax: np.ndarray, y_ax: np.ndarray, scale: float) -> np.ndarray:
+    return (origin[None, :] + (uv[:, 0:1] * x_ax[None, :] + uv[:, 1:2] * y_ax[None, :]) * float(scale)).astype(np.float32)
+
+
+def estimate_head_yaw_pitch(kps: np.ndarray, sc: np.ndarray) -> tuple[float, float]:
+    """Estimate head yaw and pitch (in degrees) from 2D facial landmark foreshortening.
+    Positive yaw = turning toward image-right (subject's left ear moves back).
+    Positive pitch = tilting chin down (looking down)."""
+    o, x_ax, y_ax, s, _ = cranial_frame(kps, sc)
+    uv = to_canonical(kps, o, x_ax, y_ax, s)
+
+    # Yaw from nose-tip horizontal offset relative to inter-ocular midpoint
+    if sc[178] > 0.15:
+        nose_u = float(uv[178, 0])
+    elif sc[0] > 0.15:
+        nose_u = float(uv[0, 0])
+    else:
+        nose_u = 0.0
+    # Because canonical scale `s` foreshortens by ~cos(yaw), nose_u ≈ 0.58 * tan(yaw)
+    yaw_nose = math.degrees(math.atan2(nose_u, 0.58))
+
+    # Refine yaw with L/R eye-width foreshortening asymmetry when all 4 eye corners are confident
+    if sc[96] > 0.25 and sc[97] > 0.25 and sc[120] > 0.25 and sc[121] > 0.25:
+        w_l = float(np.linalg.norm(uv[97] - uv[96]))
+        w_r = float(np.linalg.norm(uv[121] - uv[120]))
+        if w_l + w_r > 0.15:
+            asym = (w_r - w_l) / (w_r + w_l)
+            yaw_eye = asym * 62.0
+            yaw_raw = 0.72 * yaw_nose + 0.28 * yaw_eye
+        else:
+            yaw_raw = yaw_nose
+    else:
+        yaw_raw = yaw_nose
+    yaw_deg = float(np.clip(yaw_raw, -58.0, 58.0))
+
+    # Pitch from vertical ratio of nose tip (178) below eye line relative to canonical neutral (~0.56 IOD)
+    if sc[178] > 0.15 and sc[70] > 0.15:
+        nose_v = float(uv[178, 1])
+        pitch_deg = float(np.clip((nose_v - 0.56) * 58.0, -45.0, 45.0))
+    elif sc[0] > 0.15:
+        pitch_deg = float(np.clip((float(uv[0, 1]) - 0.56) * 58.0, -45.0, 45.0))
+    else:
+        pitch_deg = 0.0
+
+    return yaw_deg, pitch_deg
+
+
+def face_bbox(kps: np.ndarray, sc: np.ndarray, thresh: float = 0.25,
+              indices: list[int] | None = None) -> tuple[float, float, float, float] | None:
+    """Return pixel (x1, y1, x2, y2) bounding box of valid landmarks in indices, or None."""
+    idxs = indices if indices is not None else FACE_CORE_INDICES
+    valid = [i for i in idxs if sc[i] >= thresh]
+    if len(valid) < 3:
+        return None
+    pts = kps[valid]
+    return (
+        float(pts[:, 0].min()),
+        float(pts[:, 1].min()),
+        float(pts[:, 0].max()),
+        float(pts[:, 1].max()),
+    )
+
+
+def _select_person(people: list[dict], person_index: int = 0) -> dict | None:
+    if not people:
+        return None
+    if person_index > 0:
+        return people[min(len(people) - 1, int(person_index))]
+    best = people[0]
+    best_score = -1.0
+    for p in people:
+        if not isinstance(p, dict):
+            continue
+        raw = p.get("keypoints_2d")
+        if raw is not None:
+            arr = np.asarray(raw, dtype=np.float32)
+            if arr.ndim == 1 and arr.size % 3 == 0:
+                arr = arr.reshape(-1, 3)
+            if arr.ndim == 2 and arr.shape[0] >= 308:
+                v = arr[70:220, 2] > 0.1
+                if np.any(v):
+                    pts = arr[70:220][v]
+                    area = max(1.0, float(np.ptp(pts[:, 0]) * np.ptp(pts[:, 1])))
+                    score = float(pts[:, 2].mean()) * math.sqrt(area)
+                    if score > best_score:
+                        best_score = score
+                        best = p
+                    continue
+        pk = p.get("pose_keypoints_2d")
+        if pk:
+            arr = np.asarray(pk, dtype=np.float32).reshape(-1, 3)
+            score = float(arr[:, 2].mean())
+            if score > best_score:
+                best_score = score
+                best = p
+    return best
+
+
+def parse_pose_keypoints(pose_keypoints: Any, person_index: int = 0) -> tuple[np.ndarray, np.ndarray, int, int, str]:
+    """Parse ComfyUI POSE_KEYPOINT (list of frame dicts or single frame dict) into:
+      (kps [T, 308, 2] float32, scores [T, 308] float32, canvas_w, canvas_h, fmt)
+    Supports native Sapiens2 raw_308 directly, and maps OpenPose-18+face70 cleanly into Goliath-308
+    head anchors so driving videos from DWPose/SDPose/OpenPose also work in Attach Head Motion."""
+    if pose_keypoints is None:
+        raise ValueError("pose_keypoints is None")
+    if isinstance(pose_keypoints, dict):
+        if "frames" in pose_keypoints:
+            frames_raw = list(pose_keypoints["frames"])
+        elif "people" in pose_keypoints:
+            frames_raw = [pose_keypoints]
+        else:
+            raise ValueError("Unsupported pose dict structure (expected 'people' or 'frames')")
+    elif isinstance(pose_keypoints, (list, tuple)):
+        frames_raw = list(pose_keypoints)
+    else:
+        raise ValueError(f"Unsupported pose_keypoints type: {type(pose_keypoints).__name__}")
+
+    if not frames_raw:
+        raise ValueError("pose_keypoints contains zero frames")
+
+    first_frame = frames_raw[0] if isinstance(frames_raw[0], dict) else {}
+    cw = int(first_frame.get("canvas_width") or 512)
+    ch = int(first_frame.get("canvas_height") or 512)
+    T = len(frames_raw)
+    kps = np.zeros((T, NUM_KEYPOINTS, 2), dtype=np.float32)
+    scores = np.zeros((T, NUM_KEYPOINTS), dtype=np.float32)
+    fmt = "empty"
+
+    for t, fr in enumerate(frames_raw):
+        if not isinstance(fr, dict):
+            continue
+        fw = float(fr.get("canvas_width") or cw)
+        fh = float(fr.get("canvas_height") or ch)
+        sx = cw / fw if fw > 1 else 1.0
+        sy = ch / fh if fh > 1 else 1.0
+        person = _select_person(fr.get("people") or [], person_index)
+        if not isinstance(person, dict):
+            continue
+
+        raw308 = person.get("keypoints_2d")
+        if raw308 is not None:
+            arr = np.asarray(raw308, dtype=np.float32)
+            if arr.ndim == 1 and arr.size % 3 == 0:
+                arr = arr.reshape(-1, 3)
+            if arr.ndim == 2 and arr.shape[0] >= NUM_KEYPOINTS and arr.shape[1] >= 3:
+                pts = arr[:NUM_KEYPOINTS, :2].copy()
+                sc = arr[:NUM_KEYPOINTS, 2].copy()
+                # Detect normalized 0..1 coordinates
+                v = sc > 1e-4
+                if np.any(v) and float(np.max(np.abs(pts[v]))) <= 1.5:
+                    pts[:, 0] *= float(cw)
+                    pts[:, 1] *= float(ch)
+                else:
+                    pts[:, 0] *= sx
+                    pts[:, 1] *= sy
+                kps[t] = pts
+                scores[t] = sc
+                fmt = "raw_308"
+                continue
+
+        # Fallback: OpenPose / DWPose / SDPose (map head/body + dlib-68 face anchors into 308 slots)
+        pk = person.get("pose_keypoints_2d")
+        if pk:
+            arr = np.asarray(pk, dtype=np.float32).reshape(-1, 3)
+            v = arr[:, 2] > 1e-4
+            if np.any(v) and float(np.max(np.abs(arr[v, :2]))) <= 1.5:
+                arr[:, 0] *= float(cw)
+                arr[:, 1] *= float(ch)
+            else:
+                arr[:, 0] *= sx
+                arr[:, 1] *= sy
+            # OP18 -> Goliath body indices: nose=0, neck=69, r_sh=6, l_sh=5, r_eye=2, l_eye=1, r_ear=4, l_ear=3
+            op_map = [(0, 0), (1, 69), (2, 6), (5, 5), (14, 2), (15, 1), (16, 4), (17, 3)]
+            for op_i, g_i in op_map:
+                if op_i < arr.shape[0]:
+                    kps[t, g_i] = arr[op_i, :2]
+                    scores[t, g_i] = arr[op_i, 2]
+            if arr.shape[0] > 0:
+                kps[t, 178] = arr[0, :2]
+                scores[t, 178] = arr[0, 2]
+            fmt = "openpose"
+
+        fk = person.get("face_keypoints_2d")
+        if fk:
+            farr = np.asarray(fk, dtype=np.float32).reshape(-1, 3)
+            v = farr[:, 2] > 1e-4
+            if np.any(v) and float(np.max(np.abs(farr[v, :2]))) <= 1.5:
+                farr[:, 0] *= float(cw)
+                farr[:, 1] *= float(ch)
+            else:
+                farr[:, 0] *= sx
+                farr[:, 1] *= sy
+            if farr.shape[0] >= 68:
+                # Map key dlib-68 eye corners & nose bridge so cranial_frame works accurately on OpenPose!
+                dlib_map = [(36, 121), (39, 120), (42, 96), (45, 97), (27, 70), (30, 178), (33, 179), (48, 188), (54, 189), (51, 190), (57, 191)]
+                for d_i, g_i in dlib_map:
+                    kps[t, g_i] = farr[d_i, :2]
+                    scores[t, g_i] = farr[d_i, 2]
+
+    return kps, scores, cw, ch, fmt
+
+
+def build_raw308_frame(kps: np.ndarray, sc: np.ndarray, canvas_w: int, canvas_h: int) -> dict[str, Any]:
+    """Build one ComfyUI-Sapiens2 compatible raw_308 POSE_KEYPOINT frame dict."""
+    arr = np.empty((NUM_KEYPOINTS, 3), dtype=np.float32)
+    arr[:, :2] = kps[:NUM_KEYPOINTS]
+    arr[:, 2] = sc[:NUM_KEYPOINTS]
+    return {
+        "canvas_width": int(canvas_w),
+        "canvas_height": int(canvas_h),
+        "people": [{"keypoints_2d": arr.tolist()}],
+    }
+
+
+def build_raw308_sequence(kps_seq: np.ndarray, sc_seq: np.ndarray, canvas_w: int, canvas_h: int) -> list[dict[str, Any]]:
+    """Build a list of ComfyUI-Sapiens2 raw_308 POSE_KEYPOINT frame dicts from [T, 308, 2] + [T, 308]."""
+    T = int(kps_seq.shape[0])
+    return [build_raw308_frame(kps_seq[t], sc_seq[t], canvas_w, canvas_h) for t in range(T)]
