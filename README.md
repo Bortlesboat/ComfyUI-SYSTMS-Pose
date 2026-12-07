@@ -87,7 +87,7 @@ Restart ComfyUI. All nodes appear under `SYSTMS-POSE/` (`Face`, `Motion`, `Drive
 ### Render (`SYSTMS-POSE/Render`)
 
 - **Draw Sapiens2 Pose** (`SystmsPoseDrawSapiens2`)
-  Renders `raw_308` pose sequences to Sapiens2 coloured dots on pure black (`pose_image`), plus a lazy `preview_overlay` composited over `preview_bg` for checking alignment.
+  Renders `raw_308` pose sequences to Sapiens2 coloured dots on pure black (`pose_image`), plus a `preview_overlay` composited over `preview_bg` for checking alignment.
 
 ---
 

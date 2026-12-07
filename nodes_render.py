@@ -1,4 +1,4 @@
-"""SYSTMS-POSE nodes_render -- Draw Sapiens2 Pose (exact coloured dots + lazy preview overlay;
+"""SYSTMS-POSE nodes_render -- Draw Sapiens2 Pose (exact coloured dots + alignment overlay;
 ComfyUI Nodes 2.0 / V3 schema)."""
 from __future__ import annotations
 
@@ -23,7 +23,6 @@ class SystmsPoseDrawSapiens2(io.ComfyNode):
                 "Wan 2.2 Fun VACE / Fun Control, LTX 2.5, or MiniMax H3, with an optional alignment overlay."
             ),
             search_aliases=Wg.pose_aliases("draw", "render", "dots", "sapiens2", "vace", "control", "preview"),
-            hidden=[io.Hidden.unique_id, io.Hidden.prompt, io.Hidden.dynprompt],
             inputs=[
                 io.Custom(Wg.POSE_KEYPOINT).Input(
                     "keypoints",
@@ -90,7 +89,7 @@ class SystmsPoseDrawSapiens2(io.ComfyNode):
                 ),
                 io.Image.Output(
                     display_name="preview_overlay",
-                    tooltip="Pose dots overlaid on preview_bg for alignment checks (skipped automatically when unlinked).",
+                    tooltip="Pose dots overlaid on preview_bg for alignment checks (mirrors pose_image when preview_bg is unconnected).",
                 ),
                 io.String.Output(
                     display_name="info",
@@ -112,13 +111,6 @@ class SystmsPoseDrawSapiens2(io.ComfyNode):
         bg_opacity: float = 0.45,
         preview_bg=None,
     ) -> io.NodeOutput:
-        h = getattr(cls, "hidden", None)
-        req = Wg.requested_outputs(
-            getattr(h, "unique_id", None),
-            getattr(h, "prompt", None),
-            getattr(h, "dynprompt", None),
-            n=3,
-        )
         pose_img, overlay_img, st = EDraw.render_sapiens2_pose(
             keypoints=keypoints,
             draw_region=draw_region,
@@ -128,7 +120,7 @@ class SystmsPoseDrawSapiens2(io.ComfyNode):
             pupil_mode=pupil_mode,
             preview_bg=preview_bg,
             bg_opacity=bg_opacity,
-            need_overlay=req[1],
+            need_overlay=True,
         )
         info = Wg.info_string(
             "draw_sapiens2",

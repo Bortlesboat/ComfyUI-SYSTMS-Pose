@@ -1,5 +1,5 @@
 """SYSTMS-POSE engine_draw -- Exact Sapiens2 coloured-dot renderer for video control models,
-with optional lazy preview overlay."""
+with optional background alignment overlay."""
 from __future__ import annotations
 
 from typing import Any
@@ -107,7 +107,7 @@ def render_sapiens2_pose(
     for t in range(F_len):
         k_clean[t], s_clean[t] = G.apply_pupil_mode(kps_seq[t], sc_seq[t], mode=pupil_mode)
 
-    # Prepare optional background frames if overlay requested
+    # Prepare optional background frames when preview_bg is wired
     bg_u8: np.ndarray | None = None
     if need_overlay and preview_bg is not None:
         bg_t = preview_bg[..., :3].detach().cpu().float().clamp(0.0, 1.0)
@@ -116,7 +116,7 @@ def render_sapiens2_pose(
         bg_u8 = (bg_t.numpy() * (255.0 * float(np.clip(bg_opacity, 0.0, 1.0)))).astype(np.uint8)
 
     pose_frames = np.zeros((F_len, ch, cw, 3), dtype=np.uint8)
-    overlay_frames = np.zeros((F_len, ch, cw, 3), dtype=np.uint8) if need_overlay else None
+    overlay_frames = np.zeros((F_len, ch, cw, 3), dtype=np.uint8) if (need_overlay and bg_u8 is not None) else None
     total_drawn = 0
 
     for t in range(F_len):
@@ -130,19 +130,19 @@ def render_sapiens2_pose(
         pose_frames[t] = dots_c
         total_drawn += n_drawn
 
-        if overlay_frames is not None:
-            if bg_u8 is not None:
-                bg_f = bg_u8[min(t, bg_u8.shape[0] - 1)].copy()
-                mask = (dots_c.max(axis=-1) > 0)
-                bg_f[mask] = dots_c[mask]
-                overlay_frames[t] = bg_f
-            else:
-                overlay_frames[t] = dots_c
+        if overlay_frames is not None and bg_u8 is not None:
+            bg_f = bg_u8[min(t, bg_u8.shape[0] - 1)].copy()
+            mask = (dots_c.max(axis=-1) > 0)
+            bg_f[mask] = dots_c[mask]
+            overlay_frames[t] = bg_f
 
     # Keep IMAGE outputs as CPU float32 (ComfyUI standard; avoids wasting VRAM on video batches)
     pose_tensor = torch.from_numpy(pose_frames.astype(np.float32) / 255.0)
     if overlay_frames is not None:
         overlay_tensor = torch.from_numpy(overlay_frames.astype(np.float32) / 255.0)
+    elif need_overlay:
+        # Zero-copy mirror of pose_tensor when preview_bg is unconnected
+        overlay_tensor = pose_tensor
     else:
         overlay_tensor = torch.zeros((1, 8, 8, 3), dtype=torch.float32)
 

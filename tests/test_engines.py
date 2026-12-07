@@ -623,11 +623,12 @@ class TestMusicBandsAndDraw(unittest.TestCase):
         self.assertEqual(tuple(ov_img.shape), (1, 512, 512, 3))
         self.assertGreater(st["avg_dots"], 200)
 
-        # Lazy skip test
-        _, ov_skip, _ = EDraw.render_sapiens2_pose(
-            seq, need_overlay=False,
+        # Unconnected preview_bg zero-copy mirrors pose_img (never returns a blank 8x8 frame!)
+        pose_nobg, ov_nobg, _ = EDraw.render_sapiens2_pose(
+            seq, preview_bg=None, need_overlay=True,
         )
-        self.assertEqual(tuple(ov_skip.shape), (1, 8, 8, 3))
+        self.assertIs(ov_nobg, pose_nobg)
+        self.assertEqual(tuple(ov_nobg.shape), (1, 512, 512, 3))
 
 
 if __name__ == "__main__":
